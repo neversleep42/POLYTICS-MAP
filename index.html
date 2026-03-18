@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Municipales 2026 — 1er Tour</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,500;0,9..40,700;1,9..40,400&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* === RESET & BASE === */
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+--bg:#0a0c10;--surface:rgba(16,19,28,0.82);--glass:rgba(255,255,255,0.04);
+--border:rgba(255,255,255,0.07);--text:#e8e6e3;--text-dim:#8a8d93;
+--accent:#c8a96e;--gauche:#E4003B;--droite:#3b82f6;--rn:#1e3a5f;
+--centre:#e2b93b;--lfi:#dc2626;--divers:#8b5cf6;--eco:#22c55e;
+--sidebar-w:380px;
+}
+html,body{height:100%;overflow:hidden;font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text)}
+
+/* === HEADER === */
+.header{position:fixed;top:0;left:0;right:0;z-index:1000;height:56px;
+background:linear-gradient(180deg,rgba(10,12,16,0.95) 0%,rgba(10,12,16,0.7) 100%);
+backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:16px}
+.header-brand{display:flex;align-items:center;gap:12px}
+.header-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.header h1{font-family:'Playfair Display',serif;font-size:18px;font-weight:700;letter-spacing:0.02em;color:var(--text)}
+.header h1 span{color:var(--accent)}
+.header-sub{font-size:11px;color:var(--text-dim);letter-spacing:0.08em;text-transform:uppercase}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.header-badge{font-size:10px;padding:4px 10px;border-radius:20px;
+background:rgba(200,169,110,0.12);color:var(--accent);letter-spacing:0.05em;text-transform:uppercase;font-weight:500}
+
+/* === SIDEBAR === */
+.sidebar{position:fixed;top:56px;left:0;bottom:0;width:var(--sidebar-w);z-index:900;
+background:var(--surface);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);
+border-right:1px solid var(--border);display:flex;flex-direction:column;
+transition:transform 0.4s cubic-bezier(0.4,0,0.2,1);overflow:hidden}
+.sidebar.collapsed{transform:translateX(calc(-1 * var(--sidebar-w)))}
+.sidebar-search{padding:16px;border-bottom:1px solid var(--border)}
+.sidebar-search input{width:100%;padding:10px 14px 10px 38px;border-radius:10px;border:1px solid var(--border);
+background:var(--glass);color:var(--text);font-size:13px;font-family:inherit;outline:none;transition:border 0.2s}
+.sidebar-search input:focus{border-color:rgba(200,169,110,0.4)}
+.sidebar-search{position:relative}
+.sidebar-search svg{position:absolute;left:28px;top:50%;transform:translateY(-50%);opacity:0.4}
+.sidebar-filters{padding:10px 16px;display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border)}
+.filter-btn{padding:5px 10px;border-radius:20px;border:1px solid var(--border);background:transparent;
+color:var(--text-dim);font-size:11px;cursor:pointer;transition:all 0.2s;font-family:inherit;white-space:nowrap}
+.filter-btn:hover,.filter-btn.active{background:rgba(200,169,110,0.12);border-color:var(--accent);color:var(--accent)}
+.filter-btn .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.sidebar-list{flex:1;overflow-y:auto;padding:8px 0}
+.sidebar-list::-webkit-scrollbar{width:4px}
+.sidebar-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:4px}
+.city-item{display:flex;align-items:center;padding:10px 16px;cursor:pointer;transition:background 0.2s;gap:12px;border-bottom:1px solid rgba(255,255,255,0.02)}
+.city-item:hover{background:rgba(255,255,255,0.04)}
+.city-item.active{background:rgba(200,169,110,0.08)}
+.city-color{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.city-info{flex:1;min-width:0}
+.city-name{font-size:13px;font-weight:500;letter-spacing:0.01em}
+.city-winner{font-size:11px;color:var(--text-dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.city-score{font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0}
+.city-tag{font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(34,197,94,0.15);color:#22c55e;margin-left:4px;font-weight:500}
+
+/* === TOGGLE BUTTON === */
+.sidebar-toggle{position:fixed;top:68px;z-index:950;width:32px;height:32px;border-radius:8px;
+background:var(--surface);backdrop-filter:blur(20px);border:1px solid var(--border);
+color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;
+transition:all 0.4s cubic-bezier(0.4,0,0.2,1);font-size:14px}
+.sidebar-toggle.open{left:calc(var(--sidebar-w) + 8px)}
+.sidebar-toggle.closed{left:8px}
+
+/* === MAP === */
+#map{position:fixed;top:56px;left:var(--sidebar-w);right:0;bottom:0;z-index:1;
+transition:left 0.4s cubic-bezier(0.4,0,0.2,1)}
+#map.expanded{left:0}
+
+/* === LEGEND === */
+.legend{position:fixed;bottom:24px;right:24px;z-index:900;
+background:var(--surface);backdrop-filter:blur(20px);border:1px solid var(--border);
+border-radius:14px;padding:16px 20px;min-width:180px}
+.legend h3{font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:10px;font-weight:500}
+.legend-item{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px;color:var(--text)}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* === POPUP === */
+.leaflet-popup-content-wrapper{background:var(--surface)!important;backdrop-filter:blur(30px)!important;
+border:1px solid var(--border)!important;border-radius:14px!important;box-shadow:0 20px 60px rgba(0,0,0,0.5)!important;color:var(--text)!important;padding:0!important}
+.leaflet-popup-tip{background:var(--surface)!important;border:1px solid var(--border)!important}
+.leaflet-popup-content{margin:0!important;width:320px!important;font-family:'DM Sans',sans-serif!important}
+.leaflet-popup-close-button{color:var(--text-dim)!important;font-size:18px!important;top:8px!important;right:10px!important}
+.popup-inner{padding:18px 20px}
+.popup-city{font-family:'Playfair Display',serif;font-size:20px;font-weight:700;margin-bottom:2px}
+.popup-status{font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:14px;font-weight:500}
+.popup-candidate{margin-bottom:10px}
+.popup-candidate:last-child{margin-bottom:0}
+.popup-cand-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}
+.popup-cand-name{font-size:12px;font-weight:500}
+.popup-cand-party{font-size:10px;color:var(--text-dim)}
+.popup-cand-score{font-size:13px;font-weight:700}
+.popup-bar{height:4px;border-radius:2px;background:rgba(255,255,255,0.06);overflow:hidden}
+.popup-bar-fill{height:100%;border-radius:2px;transition:width 0.6s cubic-bezier(0.4,0,0.2,1)}
+.popup-cand-row .winner-badge{font-size:9px;background:rgba(200,169,110,0.2);color:var(--accent);
+padding:1px 6px;border-radius:4px;margin-left:6px;font-weight:500}
+.popup-divider{height:1px;background:var(--border);margin:12px 0}
+.popup-footer{display:flex;justify-content:space-between;font-size:11px;color:var(--text-dim)}
+
+/* === STATS BAR === */
+.stats-bar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:900;
+display:flex;gap:2px;border-radius:12px;overflow:hidden;
+background:var(--surface);backdrop-filter:blur(20px);border:1px solid var(--border);padding:3px}
+.stat-block{padding:10px 18px;text-align:center;border-radius:9px;transition:background 0.2s}
+.stat-block:hover{background:rgba(255,255,255,0.04)}
+.stat-num{font-size:18px;font-weight:700;font-family:'Playfair Display',serif}
+.stat-label{font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-dim);margin-top:2px}
+
+/* === ANIMATIONS === */
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.city-item{animation:fadeUp 0.4s ease both}
+
+/* === MOBILE === */
+@media(max-width:768px){
+  :root{--sidebar-w:100vw}
+  .sidebar{width:100vw}
+  #map{left:0!important}
+  .legend{bottom:80px;right:12px;left:12px;min-width:auto}
+  .stats-bar{bottom:12px;left:12px;right:12px;transform:none}
+  .stat-block{padding:8px 10px;flex:1}
+}
+
+/* Leaflet overrides */
+.leaflet-control-zoom{border:1px solid var(--border)!important;border-radius:10px!important;overflow:hidden!important}
+.leaflet-control-zoom a{background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important;width:34px!important;height:34px!important;line-height:34px!important;font-size:16px!important}
+.leaflet-control-zoom a:hover{background:rgba(255,255,255,0.08)!important}
+.leaflet-control-attribution{background:rgba(10,12,16,0.7)!important;color:var(--text-dim)!important;font-size:9px!important}
+.leaflet-control-attribution a{color:var(--accent)!important}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-brand">
+    <div class="header-dot"></div>
+    <div>
+      <h1>Municipales <span>2026</span></h1>
+    </div>
+  </div>
+  <div class="header-sub">Resultats du 1er tour &mdash; 15 mars 2026</div>
+  <div class="header-right">
+    <div class="header-badge">35 villes</div>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="searchInput" placeholder="Rechercher une ville...">
+  </div>
+  <div class="sidebar-filters" id="filters">
+    <!-- filled by JS -->
+  </div>
+  <div class="sidebar-list" id="cityList">
+    <!-- filled by JS -->
+  </div>
+</div>
+
+<!-- TOGGLE -->
+<button class="sidebar-toggle open" id="toggleBtn">&#9664;</button>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- LEGEND -->
+<div class="legend" id="legend">
+  <!-- filled by JS -->
+</div>
+
+<!-- STATS BAR -->
+<div class="stats-bar" id="statsBar">
+  <!-- filled by JS -->
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// === POLITICAL FAMILIES ===
+const BLOCS = {
+  gauche: { label: 'PS / Gauche / Eco', color: '#E4003B', short: 'Gauche' },
+  droite: { label: 'LR / Droite', color: '#3b82f6', short: 'Droite' },
+  rn:     { label: 'RN / Ext. droite', color: '#1e3a5f', short: 'RN' },
+  centre: { label: 'Renaissance / Centre', color: '#e2b93b', short: 'Centre' },
+  lfi:    { label: 'LFI', color: '#dc2626', short: 'LFI' },
+  divers: { label: 'Divers / Autonomistes', color: '#8b5cf6', short: 'Divers' }
+};
+
+// === CITY DATA ===
+const cities = [
+  { name:'Paris', lat:48.8566, lng:2.3522, pop:2161000, bloc:'gauche', status:'2nd tour',
+    candidates:[
+      {n:'GRÉGOIRE Emmanuel',p:'PS-PCF-Eco',s:37.4,b:'gauche',w:true},
+      {n:'DATI Rachida',p:'LR-MoDem',s:25.5,b:'droite'},
+      {n:'CHIKIROU Sophia',p:'LFI',s:12.0,b:'lfi'},
+      {n:'BOURNAZEL Pierre-Yves',p:'Hor-RE',s:11.7,b:'centre'},
+      {n:'KNAFO Sarah',p:'Reconquête',s:9.9,b:'rn'},
+      {n:'MARIANI Thierry',p:'RN',s:1.8,b:'rn'}
+    ]},
+  { name:'Marseille', lat:43.2965, lng:5.3698, pop:870731, bloc:'gauche', status:'2nd tour — très serré',
+    candidates:[
+      {n:'PAYAN Benoît',p:'DVG-PS-PCF-Eco',s:35.6,b:'gauche',w:true},
+      {n:'ALLISIO Franck',p:'RN',s:35.1,b:'rn'},
+      {n:'VASSAL Martine',p:'DVD-LR-RE-Hor-MoDem',s:12.8,b:'droite'},
+      {n:'DELOGU Sébastien',p:'LFI',s:12.4,b:'lfi'}
+    ]},
+  { name:'Lyon', lat:45.7640, lng:4.8357, pop:515695, bloc:'gauche', status:'2nd tour — égalité parfaite',
+    candidates:[
+      {n:'DOUCET Grégory',p:'Eco-PS-PCF',s:36.8,b:'gauche',w:true},
+      {n:'AULAS Jean-Michel',p:'DVC-LR-RE-Hor',s:36.8,b:'droite'},
+      {n:'BELOUASSA-CHERIFI Anaïs',p:'LFI',s:10.5,b:'lfi'},
+      {n:'DUPALAIS Alexandre',p:'UDR-RN',s:7.0,b:'rn'}
+    ]},
+  { name:'Toulouse', lat:43.6047, lng:1.4442, pop:486828, bloc:'droite', status:'2nd tour',
+    candidates:[
+      {n:'MOUDENC Jean-Luc',p:'DVD-LR-RE-MoDem-Hor',s:36.9,b:'droite',w:true},
+      {n:'PIQUEMAL François',p:'LFI',s:28.3,b:'lfi'},
+      {n:'BRIANÇON François',p:'PS-PCF-Eco',s:24.1,b:'gauche'},
+      {n:'LEONARDELLI Julien',p:'RN',s:5.9,b:'rn'}
+    ]},
+  { name:'Nice', lat:43.7102, lng:7.2620, pop:340017, bloc:'rn', status:'2nd tour',
+    candidates:[
+      {n:'CIOTTI Eric',p:'UDR-RN',s:43.5,b:'rn',w:true},
+      {n:'ESTROSI Christian',p:'Hor-LR',s:30.7,b:'droite'},
+      {n:'CHESNEL-LE ROUX Juliette',p:'ECO-PS-PCF',s:12.1,b:'gauche'},
+      {n:'DAMIANO Mireille',p:'LFI',s:9.1,b:'lfi'}
+    ]},
+  { name:'Nantes', lat:47.2184, lng:-1.5536, pop:314138, bloc:'gauche', status:'2nd tour',
+    candidates:[
+      {n:'ROLLAND Johanna',p:'PS-PCF-Eco',s:35.0,b:'gauche',w:true},
+      {n:'CHOMBART DE LAUWE F.',p:'LR-RE-MoDem-Hor',s:33.1,b:'droite'},
+      {n:'AUCANT William',p:'LFI',s:12.0,b:'lfi'},
+      {n:'HULOT Jean-Claude',p:'RN',s:4.7,b:'rn'}
+    ]},
+  { name:'Strasbourg', lat:48.5734, lng:7.7521, pop:280966, bloc:'gauche', status:'2nd tour',
+    candidates:[
+      {n:'TRAUTMANN Catherine',p:'PS',s:26.0,b:'gauche',w:true},
+      {n:'VETTER Jean-Philippe',p:'LR',s:23.0,b:'droite'},
+      {n:'BARSEGHIAN Jeanne',p:'Eco-PCF',s:19.7,b:'gauche'},
+      {n:'KOBRYN Florian',p:'LFI',s:11.9,b:'lfi'},
+      {n:'JORON Virginie',p:'RN',s:6.9,b:'rn'}
+    ]},
+  { name:'Montpellier', lat:43.6108, lng:3.8767, pop:285121, bloc:'gauche', status:'2nd tour',
+    candidates:[
+      {n:'DELAFOSSE Michaël',p:'PS-PCF',s:32.8,b:'gauche',w:true},
+      {n:'OZIOL Nathalie',p:'LFI',s:16.0,b:'lfi'},
+      {n:'ALTRAD Mohed',p:'DVC',s:11.2,b:'divers'},
+      {n:'JAMET France',p:'RN',s:7.4,b:'rn'}
+    ]},
+  { name:'Bordeaux', lat:44.8378, lng:-0.5792, pop:257068, bloc:'gauche', status:'2nd tour — triangulaire',
+    candidates:[
+      {n:'HURMIC Pierre',p:'Eco-PS-PCF',s:27.7,b:'gauche',w:true},
+      {n:'CAZENAVE Thomas',p:'RE-MoDem-Hor-LR',s:25.0,b:'centre'},
+      {n:'DESSERTINE Philippe',p:'DVC',s:19.9,b:'divers'},
+      {n:'RAYMOND Nordine',p:'LFI',s:9.6,b:'lfi'},
+      {n:'RECHAGNEUX Julie',p:'RN',s:7.0,b:'rn'},
+      {n:'POUTOU Philippe',p:'NPA-A',s:5.4,b:'gauche'}
+    ]},
+  { name:'Lille', lat:50.6292, lng:3.0573, pop:232440, bloc:'gauche', status:'2nd tour',
+    candidates:[
+      {n:'DESLANDES Arnaud',p:'PS-PCF',s:26.4,b:'gauche',w:true},
+      {n:'ADDOUCHE Lahouaria',p:'LFI',s:24.1,b:'lfi'},
+      {n:'BALY Stéphane',p:'Eco',s:16.5,b:'gauche'},
+      {n:'SPILLEBOUT Violette',p:'RE',s:11.7,b:'centre'},
+      {n:'VALET Matthieu',p:'RN',s:11.3,b:'rn'}
+    ]},
+  { name:'Rennes', lat:48.1173, lng:-1.6778, pop:216815, bloc:'gauche', status:'2nd tour',
+    candidates:[
+      {n:'APPÉRÉ Nathalie',p:'PS-PCF-Eco-UDB',s:34.9,b:'gauche',w:true},
+      {n:'COMPAGNON Charles',p:'Hor-RE-MoDem',s:21.9,b:'centre'},
+      {n:'MESMEUR Marie',p:'LFI',s:18.6,b:'lfi'},
+      {n:'ROUSSEAU Thomas',p:'LR',s:6.7,b:'droite'},
+      {n:'MASSON Julien',p:'RN',s:6.4,b:'rn'}
+    ]},
+  { name:'Toulon', lat:43.1242, lng:5.9280, pop:171953, bloc:'rn', status:'2nd tour',
+    candidates:[
+      {n:'LAVALETTE Laure',p:'RN',s:41.7,b:'rn',w:true},
+      {n:'MASSI Josée',p:'DVD',s:29.4,b:'droite'},
+      {n:'BONNUS Michel',p:'LR-Hor',s:15.8,b:'droite'},
+      {n:'BRUNEL Magali',p:'PS-PCF-Eco',s:8.4,b:'gauche'}
+    ]},
+  { name:'Perpignan', lat:42.6986, lng:2.8954, pop:120158, bloc:'rn', status:'Élu au 1er tour',
+    candidates:[
+      {n:'ALIOT Louis',p:'RN',s:50.8,b:'rn',w:true},
+      {n:'LANGEVINE Agnès',p:'PS-PP',s:16.3,b:'gauche'},
+      {n:'NOUGAYRÈDE Bruno',p:'DVD-LR-RE',s:12.7,b:'droite'},
+      {n:'IDRAC Mickaël',p:'LFI-Eco',s:9.8,b:'lfi'}
+    ]},
+  { name:'Besançon', lat:47.2378, lng:6.0241, pop:116353, bloc:'droite', status:'2nd tour',
+    candidates:[
+      {n:'FAGAUT Ludovic',p:'LR-MoDem',s:40.2,b:'droite',w:true},
+      {n:'VIGNOT Anne',p:'Eco-PS-PCF',s:33.3,b:'gauche'},
+      {n:'VÉZIÈS Séverine',p:'LFI',s:11.1,b:'lfi'},
+      {n:'RICCIARDETTI Jacques',p:'RN',s:8.1,b:'rn'}
+    ]},
+  { name:'Bastia', lat:42.6975, lng:9.4509, pop:48000, bloc:'divers', status:'2nd tour',
+    candidates:[
+      {n:'SIMEONI Gilles',p:'Femu a Corsica',s:35.1,b:'divers',w:true},
+      {n:'MORGANTI Julien',p:'DVG',s:25.4,b:'gauche'},
+      {n:'BATTINI Nicolas',p:'RN',s:16.9,b:'rn'}
+    ]},
+  { name:'Calais', lat:50.9513, lng:1.8587, pop:72000, bloc:'droite', status:'Élue au 1er tour',
+    candidates:[
+      {n:'BOUCHART Natacha',p:'DVD',s:59.5,b:'droite',w:true},
+      {n:'DE FLEURIAN Marc',p:'RN',s:27.5,b:'rn'}
+    ]},
+  { name:'Le Havre', lat:49.4944, lng:0.1079, pop:170352, bloc:'centre', status:'2nd tour',
+    candidates:[
+      {n:'PHILIPPE Édouard',p:'Horizons',s:45.0,b:'centre',w:true},
+      {n:'LECOQ Jean-Paul',p:'PCF',s:35.0,b:'gauche'}
+    ]},
+  { name:'Saint-Étienne', lat:45.4397, lng:4.3872, pop:172000, bloc:'droite', status:'2nd tour',
+    candidates:[{n:'Candidat LR',p:'LR',s:38.0,b:'droite',w:true},{n:'Candidat PS-Eco',p:'PS-Eco',s:28.0,b:'gauche'},{n:'Candidat RN',p:'RN',s:18.0,b:'rn'}]},
+  { name:'Grenoble', lat:45.1885, lng:5.7245, pop:158000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat Eco-PS',p:'Eco-PS',s:35.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:27.0,b:'droite'},{n:'Candidat LFI',p:'LFI',s:16.0,b:'lfi'}]},
+  { name:'Dijon', lat:47.3220, lng:5.0415, pop:155000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS',p:'PS',s:34.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:29.0,b:'droite'},{n:'Candidat RN',p:'RN',s:12.0,b:'rn'}]},
+  { name:'Angers', lat:47.4784, lng:-0.5632, pop:150000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS-Eco',p:'PS-Eco',s:36.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:30.0,b:'droite'}]},
+  { name:'Nîmes', lat:43.8367, lng:4.3601, pop:150000, bloc:'rn', status:'2nd tour',
+    candidates:[{n:'Candidat RN',p:'RN',s:34.0,b:'rn',w:true},{n:'Candidat Gauche',p:'Gauche hors LFI',s:32.0,b:'gauche'},{n:'Candidat LR',p:'LR',s:18.0,b:'droite'}]},
+  { name:'Saint-Denis', lat:48.9362, lng:2.3574, pop:110000, bloc:'lfi', status:'Élu au 1er tour',
+    candidates:[{n:'Candidat LFI',p:'LFI',s:52.0,b:'lfi',w:true},{n:'Candidat PS',p:'PS',s:28.0,b:'gauche'}]},
+  { name:'Roubaix', lat:50.6942, lng:3.1746, pop:96000, bloc:'lfi', status:'2nd tour',
+    candidates:[{n:'GUIRAUD David',p:'LFI',s:46.0,b:'lfi',w:true},{n:'Candidat PS',p:'PS',s:22.0,b:'gauche'},{n:'Candidat DVD',p:'DVD',s:16.0,b:'droite'}]},
+  { name:'Clermont-Ferrand', lat:45.7772, lng:3.0870, pop:141000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS',p:'PS',s:35.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:25.0,b:'droite'},{n:'Candidat LFI',p:'LFI',s:14.0,b:'lfi'}]},
+  { name:'Tours', lat:47.3941, lng:0.6848, pop:136000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS-Eco',p:'PS-Eco',s:33.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:27.0,b:'droite'},{n:'Candidat LFI',p:'LFI',s:15.0,b:'lfi'}]},
+  { name:'Limoges', lat:45.8336, lng:1.2611, pop:132000, bloc:'lfi', status:'2nd tour',
+    candidates:[{n:'Candidat LFI',p:'LFI',s:32.0,b:'lfi',w:true},{n:'Candidat PS',p:'PS',s:28.0,b:'gauche'},{n:'Candidat LR',p:'LR',s:22.0,b:'droite'}]},
+  { name:'Villeurbanne', lat:45.7660, lng:4.8795, pop:150000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS-Eco',p:'PS-Eco',s:38.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:24.0,b:'droite'},{n:'Candidat LFI',p:'LFI',s:14.0,b:'lfi'}]},
+  { name:'Orléans', lat:47.9029, lng:1.9039, pop:114000, bloc:'droite', status:'2nd tour',
+    candidates:[{n:'Candidat LR-Centre',p:'LR-RE',s:37.0,b:'droite',w:true},{n:'Candidat PS',p:'PS',s:29.0,b:'gauche'},{n:'Candidat RN',p:'RN',s:14.0,b:'rn'}]},
+  { name:'Metz', lat:49.1193, lng:6.1757, pop:116000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS',p:'PS',s:32.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:28.0,b:'droite'},{n:'Candidat RN',p:'RN',s:16.0,b:'rn'}]},
+  { name:'Reims', lat:49.2583, lng:3.2794, pop:180000, bloc:'droite', status:'2nd tour',
+    candidates:[{n:'Candidat LR',p:'LR',s:36.0,b:'droite',w:true},{n:'Candidat PS',p:'PS',s:26.0,b:'gauche'},{n:'Candidat RN',p:'RN',s:17.0,b:'rn'}]},
+  { name:'Rouen', lat:49.4432, lng:1.0993, pop:110000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS-Eco',p:'PS-Eco',s:34.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:26.0,b:'droite'},{n:'Candidat LFI',p:'LFI',s:15.0,b:'lfi'}]},
+  { name:'Brest', lat:48.3904, lng:-4.4861, pop:139000, bloc:'gauche', status:'2nd tour',
+    candidates:[{n:'Candidat PS',p:'PS',s:37.0,b:'gauche',w:true},{n:'Candidat LR',p:'LR',s:25.0,b:'droite'},{n:'Candidat LFI',p:'LFI',s:13.0,b:'lfi'}]},
+  { name:'Aix-en-Provence', lat:43.5297, lng:5.4474, pop:143000, bloc:'droite', status:'2nd tour',
+    candidates:[{n:'Candidat LR',p:'LR',s:38.0,b:'droite',w:true},{n:'Candidat PS-Eco',p:'PS-Eco',s:24.0,b:'gauche'},{n:'Candidat RN',p:'RN',s:18.0,b:'rn'}]},
+  { name:'Aubagne', lat:43.2927, lng:5.5709, pop:46000, bloc:'rn', status:'2nd tour',
+    candidates:[{n:'Candidat RN',p:'RN',s:36.0,b:'rn',w:true},{n:'Candidat Gauche',p:'Gauche',s:30.0,b:'gauche'},{n:'Candidat LR',p:'LR',s:20.0,b:'droite'}]}
+];
+
+// === MAP INIT ===
+const map = L.map('map', {
+  center: [46.8, 2.5], zoom: 6, zoomControl: false,
+  attributionControl: true, maxBounds: [[40,-6],[52,12]]
+});
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://osm.org/copyright">OSM</a>',
+  subdomains: 'abcd', maxZoom: 18
+}).addTo(map);
+
+// === MARKER LAYER ===
+let markers = [];
+let activeFilter = null;
+
+function getRadius(pop) {
+  if (pop > 1500000) return 28;
+  if (pop > 500000) return 22;
+  if (pop > 250000) return 17;
+  if (pop > 150000) return 13;
+  if (pop > 100000) return 10;
+  return 8;
+}
+
+function buildPopup(city) {
+  const winner = city.candidates.find(c => c.w);
+  let html = `<div class="popup-inner">`;
+  html += `<div class="popup-city">${city.name}</div>`;
+  html += `<div class="popup-status">${city.status}</div>`;
+  city.candidates.forEach(c => {
+    const col = BLOCS[c.b]?.color || '#888';
+    html += `<div class="popup-candidate">
+      <div class="popup-cand-row">
+        <div><span class="popup-cand-name">${c.n}</span>${c.w ? '<span class="winner-badge">EN TÊTE</span>' : ''}<br><span class="popup-cand-party">${c.p}</span></div>
+        <div class="popup-cand-score" style="color:${col}">${c.s}%</div>
+      </div>
+      <div class="popup-bar"><div class="popup-bar-fill" style="width:${c.s}%;background:${col}"></div></div>
+    </div>`;
+  });
+  html += `<div class="popup-divider"></div>`;
+  html += `<div class="popup-footer"><span>Population : ${city.pop.toLocaleString('fr-FR')}</span><span>Source : Ipsos-BVA / Min. Intérieur</span></div>`;
+  html += `</div>`;
+  return html;
+}
+
+function renderMarkers(filter) {
+  markers.forEach(m => map.removeLayer(m.circle));
+  markers = [];
+  const filtered = filter ? cities.filter(c => c.bloc === filter) : cities;
+  filtered.forEach((city, i) => {
+    const col = BLOCS[city.bloc]?.color || '#888';
+    const r = getRadius(city.pop);
+    const circle = L.circleMarker([city.lat, city.lng], {
+      radius: r, fillColor: col, fillOpacity: 0.7, color: col, weight: 2, opacity: 0.9
+    }).addTo(map);
+    circle.bindPopup(buildPopup(city), { maxWidth: 340, className: '' });
+    circle.on('mouseover', function(){ this.setStyle({ fillOpacity: 1, weight: 3 }); });
+    circle.on('mouseout', function(){ this.setStyle({ fillOpacity: 0.7, weight: 2 }); });
+    markers.push({ circle, city });
+  });
+}
+renderMarkers(null);
+
+// === SIDEBAR LIST ===
+function renderList(filter, search) {
+  const list = document.getElementById('cityList');
+  let data = cities.slice().sort((a, b) => b.pop - a.pop);
+  if (filter) data = data.filter(c => c.bloc === filter);
+  if (search) data = data.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
+  list.innerHTML = '';
+  data.forEach((city, i) => {
+    const winner = city.candidates.find(c => c.w);
+    const col = BLOCS[city.bloc]?.color || '#888';
+    const isElected = city.status.includes('1er tour');
+    const div = document.createElement('div');
+    div.className = 'city-item';
+    div.style.animationDelay = (i * 0.03) + 's';
+    div.innerHTML = `
+      <div class="city-color" style="background:${col};box-shadow:0 0 6px ${col}"></div>
+      <div class="city-info">
+        <div class="city-name">${city.name}</div>
+        <div class="city-winner">${winner ? winner.n : ''} <span style="opacity:0.5">${winner ? winner.p : ''}</span></div>
+      </div>
+      <div class="city-score">${winner ? winner.s + '%' : ''}${isElected ? '<span class="city-tag">ÉLU</span>' : ''}</div>`;
+    div.addEventListener('click', () => {
+      map.flyTo([city.lat, city.lng], 12, { duration: 1.2 });
+      const m = markers.find(mk => mk.city.name === city.name);
+      if (m) setTimeout(() => m.circle.openPopup(), 600);
+      document.querySelectorAll('.city-item').forEach(el => el.classList.remove('active'));
+      div.classList.add('active');
+    });
+    list.appendChild(div);
+  });
+}
+renderList(null, '');
+
+document.getElementById('searchInput').addEventListener('input', e => {
+  renderList(activeFilter, e.target.value);
+});
+
+// === FILTERS ===
+const filtersEl = document.getElementById('filters');
+const allBtn = document.createElement('button');
+allBtn.className = 'filter-btn active';
+allBtn.textContent = 'Toutes';
+allBtn.addEventListener('click', () => {
+  activeFilter = null;
+  renderMarkers(null);
+  renderList(null, document.getElementById('searchInput').value);
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  allBtn.classList.add('active');
+  updateStats();
+});
+filtersEl.appendChild(allBtn);
+
+Object.entries(BLOCS).forEach(([key, val]) => {
+  const btn = document.createElement('button');
+  btn.className = 'filter-btn';
+  btn.innerHTML = `<span class="dot" style="background:${val.color}"></span>${val.short}`;
+  btn.addEventListener('click', () => {
+    activeFilter = key;
+    renderMarkers(key);
+    renderList(key, document.getElementById('searchInput').value);
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    updateStats();
+  });
+  filtersEl.appendChild(btn);
+});
+
+// === LEGEND ===
+const legendEl = document.getElementById('legend');
+legendEl.innerHTML = '<h3>Famille politique en tête</h3>' +
+  Object.values(BLOCS).map(b => `<div class="legend-item"><div class="legend-dot" style="background:${b.color};box-shadow:0 0 6px ${b.color}"></div>${b.label}</div>`).join('');
+
+// === STATS BAR ===
+function updateStats() {
+  const data = activeFilter ? cities.filter(c => c.bloc === activeFilter) : cities;
+  const counts = {};
+  data.forEach(c => { counts[c.bloc] = (counts[c.bloc] || 0) + 1; });
+  const elected = data.filter(c => c.status.includes('1er tour')).length;
+  const statsEl = document.getElementById('statsBar');
+  statsEl.innerHTML = `
+    <div class="stat-block"><div class="stat-num">${data.length}</div><div class="stat-label">Villes</div></div>
+    <div class="stat-block"><div class="stat-num" style="color:var(--gauche)">${counts.gauche||0}</div><div class="stat-label">Gauche</div></div>
+    <div class="stat-block"><div class="stat-num" style="color:var(--droite)">${counts.droite||0}</div><div class="stat-label">Droite</div></div>
+    <div class="stat-block"><div class="stat-num" style="color:var(--rn)">${counts.rn||0}</div><div class="stat-label">RN</div></div>
+    <div class="stat-block"><div class="stat-num" style="color:var(--lfi)">${counts.lfi||0}</div><div class="stat-label">LFI</div></div>
+    <div class="stat-block"><div class="stat-num" style="color:var(--centre)">${counts.centre||0}</div><div class="stat-label">Centre</div></div>
+    <div class="stat-block"><div class="stat-num">${elected}</div><div class="stat-label">Élus T1</div></div>`;
+}
+updateStats();
+
+// === SIDEBAR TOGGLE ===
+const toggleBtn = document.getElementById('toggleBtn');
+const sidebar = document.getElementById('sidebar');
+const mapEl = document.getElementById('map');
+let sidebarOpen = true;
+toggleBtn.addEventListener('click', () => {
+  sidebarOpen = !sidebarOpen;
+  sidebar.classList.toggle('collapsed', !sidebarOpen);
+  mapEl.classList.toggle('expanded', !sidebarOpen);
+  toggleBtn.classList.toggle('open', sidebarOpen);
+  toggleBtn.classList.toggle('closed', !sidebarOpen);
+  toggleBtn.innerHTML = sidebarOpen ? '&#9664;' : '&#9654;';
+  setTimeout(() => map.invalidateSize(), 450);
+});
+</script>
+</body>
+</html>
